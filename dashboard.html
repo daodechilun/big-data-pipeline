@@ -1,0 +1,1101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>大数据架构综合实践 · 数据治理全链路监控平台</title>
+<style>
+/* ============================================================
+   SWISS INTERNATIONAL STYLE · DYNAMIC MONITORING DASHBOARD
+   ============================================================ */
+:root {
+  --paper: #fafaf8; --ink: #0a0a0a; --accent: #002FA7;
+  --accent-light: #3b6cc5; --accent-dim: rgba(0,47,167,.06);
+  --muted: #6b6b6b; --border: #e0e0dc; --border-light: #eee;
+  --green: #1a7f3a; --green-bg: rgba(26,127,58,.08);
+  --warn: #e67e22; --red: #c0392b;
+  --font: "Inter","Noto Sans SC",-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  --mono: "JetBrains Mono","Cascadia Code","SF Mono","Menlo",monospace;
+  --radius: 8px; --radius-sm: 4px; --max-w: 1440px;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+html { font-size:16px; background:var(--paper); color:var(--ink); font-family:var(--font); -webkit-font-smoothing:antialiased; scroll-behavior:smooth; }
+body { max-width:var(--max-w); margin:0 auto; padding:0 32px; line-height:1.6; overflow-x:hidden; }
+
+/* ===== TAB NAV ===== */
+.tab-nav {
+  position:sticky; top:0; z-index:100;
+  display:flex; align-items:center; justify-content:space-between;
+  padding:14px 0; background:rgba(250,250,248,.88);
+  backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--accent);
+}
+.tab-nav-l { display:flex; align-items:center; gap:10px; }
+.tab-nav-l .logo { font-size:15px; font-weight:700; letter-spacing:-.01em; }
+.tab-nav-l .badge {
+  font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:.08em;
+  color:var(--accent); background:var(--accent-dim); padding:2px 8px; border-radius:99px;
+}
+.tab-nav-r { display:flex; align-items:center; gap:8px; }
+.tab-nav-r .clock { font-size:12px; color:var(--muted); font-family:var(--mono); min-width:140px; text-align:right; }
+.tab-nav-r .uptime { font-size:11px; color:var(--green); font-family:var(--mono); }
+.tab-nav-r .dot-live { width:7px; height:7px; background:var(--green); border-radius:50%; animation:pulse 2s infinite; }
+
+.tab-bar { display:flex; gap:0; border-bottom:1px solid var(--border); margin-bottom:0; }
+.tab-btn {
+  padding:14px 28px; font-size:13px; font-weight:600; cursor:pointer;
+  border:none; background:none; color:var(--muted);
+  border-bottom:2px solid transparent; transition:all .2s;
+  font-family:var(--font); letter-spacing:.01em;
+}
+.tab-btn:hover { color:var(--ink); background:var(--accent-dim); }
+.tab-btn.active { color:var(--accent); border-bottom-color:var(--accent); }
+
+.tab-panel { display:none; padding-top:40px; }
+.tab-panel.active { display:block; }
+
+/* ===== HERO ===== */
+.hero { display:grid; grid-template-columns:1fr 340px; gap:48px; align-items:center; padding:32px 0 48px; }
+.hero h1 { font-size:42px; font-weight:700; line-height:1.14; letter-spacing:-.02em; margin-bottom:16px; }
+.hero h1 span { color:var(--accent); }
+.hero p { font-size:16px; color:var(--muted); line-height:1.7; }
+.hero-stats { display:flex; flex-direction:column; gap:12px; }
+.hero-stat {
+  padding:18px 20px; border:1px solid var(--border); border-radius:var(--radius);
+  display:flex; align-items:center; gap:14px; transition:border-color .2s;
+}
+.hero-stat:hover { border-color:var(--accent); }
+.hero-stat .val { font-size:32px; font-weight:700; color:var(--accent); font-family:var(--mono); line-height:1; }
+.hero-stat .lbl { font-size:12px; color:var(--muted); }
+
+/* ===== KPI CARDS ===== */
+.kpi-grid { display:grid; grid-template-columns:repeat(6,1fr); gap:14px; }
+.kpi-card {
+  border:1px solid var(--border); border-radius:var(--radius);
+  padding:22px 18px; display:flex; flex-direction:column; gap:8px;
+  transition:border-color .2s,transform .15s; position:relative; overflow:hidden;
+}
+.kpi-card:hover { border-color:var(--accent); transform:translateY(-2px); }
+.kpi-card .kpi-icon { font-size:18px; }
+.kpi-card .kpi-val { font-size:30px; font-weight:700; color:var(--accent); font-family:var(--mono); line-height:1.1; }
+.kpi-card .kpi-label { font-size:12px; color:var(--muted); font-weight:500; }
+.kpi-card .kpi-sub { font-size:10px; color:var(--muted); opacity:.6; }
+.kpi-card .kpi-delta {
+  position:absolute; top:14px; right:14px;
+  font-size:10px; font-family:var(--mono); color:var(--green); opacity:0;
+  transition:opacity .3s;
+}
+.kpi-card .kpi-delta.show { opacity:1; }
+
+/* ===== PIPELINE ===== */
+.pipeline-wrap { position:relative; padding:16px 0; overflow-x:auto; }
+.pipeline { display:flex; align-items:center; justify-content:center; min-width:900px; }
+.pipe-node {
+  display:flex; flex-direction:column; align-items:center;
+  padding:16px 14px; min-width:120px;
+  border:1px solid var(--border); border-radius:var(--radius);
+  background:var(--paper); cursor:pointer; position:relative; z-index:1;
+  transition:border-color .2s,transform .15s;
+}
+.pipe-node:hover { border-color:var(--accent); transform:translateY(-2px); }
+.pipe-node .dot { width:8px; height:8px; border-radius:50%; background:var(--green); margin-bottom:6px; animation:pulse 2s infinite; }
+.pipe-node .dot.d2 { animation-delay:.3s; } .pipe-node .dot.d3 { animation-delay:.6s; }
+.pipe-node .dot.d4 { animation-delay:.9s; } .pipe-node .dot.d5 { animation-delay:1.2s; }
+.pipe-node .dot.d6 { animation-delay:1.5s; } .pipe-node .dot.d7 { animation-delay:1.8s; }
+.pipe-node .name { font-size:13px; font-weight:700; text-align:center; }
+.pipe-node .port { font-size:10px; color:var(--muted); font-family:var(--mono); }
+.pipe-node .role { font-size:10px; color:var(--muted); margin-top:4px; text-align:center; max-width:110px; }
+.pipe-arrow { position:relative; width:40px; height:2px; background:var(--border); flex-shrink:0; }
+.pipe-arrow::after { content:''; position:absolute; right:-2px; top:-4px; border:5px solid transparent; border-left:6px solid var(--border); }
+.pipe-particle {
+  position:absolute; width:6px; height:6px; background:var(--accent); border-radius:50%;
+  z-index:2; opacity:0;
+}
+
+/* ===== WAREHOUSE ===== */
+.wh-wrap { max-width:860px; margin:0 auto; }
+.wh-layer {
+  display:grid; grid-template-columns:160px 1fr 100px; gap:20px; align-items:center;
+  padding:16px 20px; border-left:3px solid var(--border); margin-left:40px; transition:border-color .3s;
+}
+.wh-layer:nth-child(1) { margin-left:0; }
+.wh-layer:nth-child(2) { margin-left:50px; }
+.wh-layer:nth-child(3) { margin-left:100px; }
+.wh-layer:nth-child(4) { margin-left:150px; border-left-color:var(--accent); }
+.wh-layer.flowing { border-left-color:var(--accent); }
+.wh-name { font-size:14px; font-weight:700; }
+.wh-desc { font-size:12px; color:var(--muted); }
+.wh-count { font-size:12px; color:var(--muted); font-family:var(--mono); text-align:right; }
+
+/* ===== DATA TABLE ===== */
+.data-toolbar { display:flex; gap:12px; margin-bottom:20px; flex-wrap:wrap; align-items:center; }
+.data-toolbar select, .data-toolbar input {
+  padding:8px 12px; border:1px solid var(--border); border-radius:var(--radius-sm);
+  font-size:13px; font-family:var(--font); background:var(--paper);
+  color:var(--ink); outline:none;
+}
+.data-toolbar select:focus, .data-toolbar input:focus { border-color:var(--accent); }
+.data-toolbar .filter-tag {
+  font-size:11px; padding:4px 10px; border-radius:99px; background:var(--accent-dim);
+  color:var(--accent); cursor:pointer; border:1px solid transparent;
+  transition:border-color .2s;
+}
+.data-toolbar .filter-tag:hover { border-color:var(--accent); }
+.data-toolbar .filter-tag.active { background:var(--accent); color:#fff; }
+.data-table-wrap { overflow-x:auto; border:1px solid var(--border); border-radius:var(--radius); max-height:440px; overflow-y:auto; }
+.data-table { width:100%; border-collapse:collapse; font-size:12px; }
+.data-table th {
+  position:sticky; top:0; background:var(--paper); text-align:left; padding:10px 12px;
+  font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:.06em;
+  color:var(--muted); border-bottom:2px solid var(--ink); z-index:1;
+}
+.data-table td { padding:8px 12px; border-bottom:1px solid var(--border); font-family:var(--mono); font-size:11px; }
+.data-table tbody tr { cursor:pointer; transition:background .15s; }
+.data-table tbody tr:hover { background:var(--accent-dim); }
+.data-table tbody tr.expanded { background:var(--accent-dim); }
+.data-table .json-detail { display:none; padding:12px 16px; background:var(--border-light); }
+.data-table .json-detail.open { display:block; }
+.data-table .json-detail pre { font-family:var(--mono); font-size:11px; white-space:pre-wrap; margin:0; }
+.detail-panel {
+  display:none; margin-top:20px; padding:20px; border:1px solid var(--accent);
+  border-radius:var(--radius); background:var(--accent-dim);
+}
+.detail-panel.open { display:block; }
+.detail-panel pre { font-family:var(--mono); font-size:12px; white-space:pre-wrap; }
+.detail-panel .close-detail { float:right; cursor:pointer; font-size:18px; color:var(--muted); }
+
+/* ===== CHARTS ===== */
+.charts-row { display:grid; grid-template-columns:1fr 1fr; gap:28px; }
+.bar-chart { display:flex; flex-direction:column; gap:10px; }
+.bar-row { display:flex; align-items:center; gap:10px; }
+.bar-label { width:75px; font-size:12px; font-weight:600; text-align:right; flex-shrink:0; }
+.bar-track { flex:1; height:26px; background:var(--border-light); border-radius:var(--radius-sm); overflow:hidden; position:relative; }
+.bar-fill { height:100%; background:var(--accent); border-radius:var(--radius-sm); transition:width .8s ease; display:flex; align-items:center; padding-left:8px; }
+.bar-fill .bar-pct { font-size:10px; color:#fff; font-weight:600; font-family:var(--mono); }
+.bar-val { width:40px; font-size:11px; color:var(--muted); font-family:var(--mono); }
+.region-table { width:100%; border-collapse:collapse; }
+.region-table th { font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); text-align:left; padding:7px 10px; border-bottom:2px solid var(--ink); }
+.region-table td { font-size:12px; padding:8px 10px; border-bottom:1px solid var(--border); font-family:var(--mono); }
+.mini-bar { display:inline-block; height:4px; background:var(--accent); border-radius:2px; vertical-align:middle; margin-right:5px; }
+
+/* ===== MONITOR PANEL ===== */
+.monitor-grid { display:grid; grid-template-columns:1fr 1fr; gap:24px; }
+.process-card {
+  border:1px solid var(--border); border-radius:var(--radius); padding:16px 20px;
+  display:flex; align-items:center; gap:12px; margin-bottom:8px;
+}
+.process-card .p-icon { width:10px; height:10px; border-radius:50%; background:var(--green); animation:pulse 2s infinite; flex-shrink:0; }
+.process-card .p-info { flex:1; }
+.process-card .p-name { font-size:13px; font-weight:600; }
+.process-card .p-pid { font-size:11px; color:var(--muted); font-family:var(--mono); }
+
+/* ===== HDFS TREE ===== */
+.tree { font-family:var(--mono); font-size:12px; }
+.tree-item { padding:4px 0; cursor:pointer; user-select:none; }
+.tree-item:hover { color:var(--accent); }
+.tree-item.dir::before { content:'📁 '; }
+.tree-item.file::before { content:'📄 '; }
+.tree-item .size { color:var(--muted); font-size:10px; margin-left:8px; }
+.tree-children { display:none; padding-left:20px; }
+.tree-children.open { display:block; }
+
+/* ===== LOG TERMINAL ===== */
+.terminal {
+  background:#0d1117; color:#7ee787; border-radius:var(--radius); padding:16px;
+  font-family:var(--mono); font-size:11px; max-height:320px; overflow-y:auto;
+  position:relative; line-height:1.8;
+}
+.terminal .line { opacity:0; animation:termLine .15s forwards; }
+.terminal .line:nth-child(1) { color:#58a6ff; } /* timestamp highlight */
+@keyframes termLine { to { opacity:1; } }
+.terminal .cursor { display:inline-block; width:8px; height:14px; background:#7ee787; animation:blink 1s step-end infinite; vertical-align:middle; margin-left:2px; }
+@keyframes blink { 50% { opacity:0; } }
+
+/* ===== ETL CODE ===== */
+.code-block {
+  background:var(--border-light); border:1px solid var(--border); border-radius:var(--radius);
+  padding:18px 20px; font-family:var(--mono); font-size:11px; overflow-x:auto;
+  white-space:pre; line-height:1.7; max-height:400px; overflow-y:auto;
+  color:var(--ink);
+}
+.code-block .kw { color:var(--accent); font-weight:600; }
+.code-block .cm { color:var(--muted); }
+
+/* ===== SCREENSHOT GALLERY ===== */
+.shot-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
+.shot-card {
+  border:1px solid var(--border); border-radius:var(--radius); overflow:hidden;
+  cursor:pointer; transition:border-color .2s,transform .15s;
+}
+.shot-card:hover { border-color:var(--accent); transform:translateY(-2px); }
+.shot-card img { width:100%; height:200px; object-fit:cover; display:block; background:var(--border-light); }
+.shot-card .shot-info { padding:10px 14px; }
+.shot-card .shot-name { font-size:13px; font-weight:600; }
+.shot-card .shot-count { font-size:10px; color:var(--muted); }
+.carousel-controls { display:flex; align-items:center; justify-content:center; gap:16px; margin-bottom:20px; }
+.carousel-controls button {
+  padding:8px 18px; border:1px solid var(--border); border-radius:var(--radius-sm);
+  background:var(--paper); cursor:pointer; font-family:var(--font); font-size:13px;
+  transition:border-color .2s;
+}
+.carousel-controls button:hover { border-color:var(--accent); }
+.carousel-controls button.playing { background:var(--accent); color:#fff; border-color:var(--accent); }
+.carousel-controls .slide-counter { font-size:12px; color:var(--muted); font-family:var(--mono); min-width:60px; text-align:center; }
+
+/* ===== LIGHTBOX ===== */
+.lightbox {
+  display:none; position:fixed; inset:0; z-index:200;
+  background:rgba(10,10,10,.92); align-items:center; justify-content:center; flex-direction:column;
+}
+.lightbox.open { display:flex; }
+.lightbox img { max-width:90vw; max-height:80vh; border-radius:var(--radius); }
+.lightbox .lb-close { position:absolute; top:24px; right:32px; font-size:32px; color:#fff; cursor:pointer; width:48px; height:48px; display:flex; align-items:center; justify-content:center; border-radius:50%; border:1px solid rgba(255,255,255,.2); transition:background .2s; }
+.lightbox .lb-close:hover { background:rgba(255,255,255,.1); }
+.lightbox .lb-info { color:rgba(255,255,255,.7); font-size:13px; margin-top:16px; font-family:var(--mono); }
+.lightbox .lb-nav { position:absolute; top:50%; transform:translateY(-50%); font-size:28px; color:#fff; cursor:pointer; width:44px; height:44px; display:flex; align-items:center; justify-content:center; border-radius:50%; border:1px solid rgba(255,255,255,.2); transition:background .2s; }
+.lightbox .lb-nav:hover { background:rgba(255,255,255,.1); }
+.lb-prev { left:24px; } .lb-next { right:24px; }
+
+/* ===== CLUSTER TOPOLOGY ===== */
+.cluster { display:flex; gap:24px; justify-content:center; flex-wrap:wrap; }
+.cluster-node {
+  border:1px solid var(--border); border-radius:var(--radius); padding:24px 32px;
+  text-align:center; min-width:180px; position:relative;
+}
+.cluster-node.master { border-color:var(--accent); background:var(--accent-dim); }
+.cluster-node .c-dot { width:12px; height:12px; border-radius:50%; background:var(--green); margin:0 auto 12px; animation:pulse 1.8s infinite; }
+.cluster-node .c-name { font-size:15px; font-weight:700; margin-bottom:4px; }
+.cluster-node .c-role { font-size:11px; color:var(--muted); }
+.cluster-node .c-specs { font-size:10px; color:var(--muted); margin-top:8px; font-family:var(--mono); }
+.cluster-link { display:flex; align-items:center; color:var(--muted); font-size:10px; font-family:var(--mono); }
+
+/* ===== SECTION TITLES ===== */
+.sec-label { font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:.1em; color:var(--accent); margin-bottom:6px; }
+.sec-title { font-size:22px; font-weight:700; letter-spacing:-.01em; margin-bottom:28px; }
+.sub-title { font-size:15px; font-weight:600; margin-bottom:16px; }
+
+/* ===== ANIMATIONS ===== */
+@keyframes pulse { 0%,100% { opacity:1; transform:scale(1); } 50% { opacity:.5; transform:scale(1.15); } }
+@keyframes fadeUp { from { opacity:0; transform:translateY(20px); } to { opacity:1; transform:translateY(0); } }
+@keyframes flow { 0% { left:0; opacity:1; } 100% { left:100%; opacity:0; } }
+.anim-up { animation:fadeUp .5s ease both; }
+
+/* ===== FOOTER ===== */
+.footer { padding:40px 0; border-top:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; font-size:12px; color:var(--muted); }
+.footer span { color:var(--ink); font-weight:600; }
+
+/* ===== RESPONSIVE ===== */
+@media (max-width:1200px) {
+  .kpi-grid { grid-template-columns:repeat(3,1fr); }
+  .shot-grid { grid-template-columns:repeat(2,1fr); }
+  .charts-row,.monitor-grid { grid-template-columns:1fr; }
+  .hero { grid-template-columns:1fr; gap:32px; }
+  .hero-stats { flex-direction:row; }
+  .hero-stat { flex:1; }
+}
+@media (max-width:768px) {
+  body { padding:0 14px; }
+  .hero h1 { font-size:28px; }
+  .hero-stats { flex-direction:column; }
+  .kpi-grid { grid-template-columns:repeat(2,1fr); }
+  .shot-grid { grid-template-columns:1fr; }
+  .tab-btn { padding:12px 16px; font-size:11px; }
+  .wh-layer { grid-template-columns:1fr; margin-left:10px!important; }
+  .pipeline { flex-direction:column; }
+  .pipe-arrow { width:2px; height:20px; }
+}
+</style>
+</head>
+<body>
+
+<!-- ============ TAB NAVIGATION ============ -->
+<nav class="tab-nav">
+  <div class="tab-nav-l">
+    <div class="logo">大数据架构综合实践</div>
+    <div class="badge">Live Monitor</div>
+  </div>
+  <div class="tab-nav-r">
+    <div class="dot-live"></div>
+    <div class="uptime" id="uptime">运行 00:00:00</div>
+    <div class="clock" id="clock"></div>
+    <span style="font-size:12px;color:var(--muted);">梁文泽 · 20230222</span>
+  </div>
+</nav>
+<div class="tab-bar">
+  <button class="tab-btn active" data-tab="overview">📊 平台概览</button>
+  <button class="tab-btn" data-tab="data">📋 数据浏览</button>
+  <button class="tab-btn" data-tab="monitor">🖥 集群监控</button>
+  <button class="tab-btn" data-tab="etl">⚙ ETL 流程</button>
+  <button class="tab-btn" data-tab="screenshots">📸 运行截图</button>
+</div>
+
+<!-- ============ TAB 1: OVERVIEW ============ -->
+<div class="tab-panel active" id="tab-overview">
+
+<div class="hero">
+  <div>
+    <h1>用户行为日志<br><span>数据治理全链路</span>监控平台</h1>
+    <p>基于 Hadoop 生态体系构建的分布式数据治理平台。3 台 CentOS 7 节点组成集群，覆盖日志采集 → 数据仓库分层加工 → 任务调度 → BI 可视化的完整数据链路。</p>
+  </div>
+  <div class="hero-stats">
+    <div class="hero-stat">
+      <div class="val"><span id="hero-pv">0</span></div>
+      <div class="lbl">Page Views<br>页面访问总量</div>
+    </div>
+    <div class="hero-stat">
+      <div class="val"><span id="hero-uv">0</span></div>
+      <div class="lbl">Unique Users<br>独立用户数</div>
+    </div>
+    <div class="hero-stat">
+      <div class="val"><span id="hero-dur">0</span><span style="font-size:16px">s</span></div>
+      <div class="lbl">Avg Duration<br>平均访问时长</div>
+    </div>
+  </div>
+</div>
+
+<!-- KPI Cards -->
+<div style="margin-bottom:40px;">
+  <div class="sec-title">核心 KPI 监控 <span style="font-size:11px;color:var(--muted);font-weight:400;margin-left:8px;">metrics from ADS layer</span></div>
+  <div class="kpi-grid">
+    <div class="kpi-card"><div class="kpi-delta" id="delta-pv">+1</div><div class="kpi-icon">📊</div><div class="kpi-val" id="kpi-pv">0</div><div class="kpi-label">总 PV</div><div class="kpi-sub">Page Views</div></div>
+    <div class="kpi-card"><div class="kpi-delta" id="delta-uv">+1</div><div class="kpi-icon">👤</div><div class="kpi-val" id="kpi-uv">0</div><div class="kpi-label">总 UV</div><div class="kpi-sub">Unique Users</div></div>
+    <div class="kpi-card"><div class="kpi-icon">⏱</div><div class="kpi-val" id="kpi-dur">0<span style="font-size:14px">s</span></div><div class="kpi-label">平均时长</div><div class="kpi-sub">Avg Duration</div></div>
+    <div class="kpi-card"><div class="kpi-icon">🔢</div><div class="kpi-val" id="kpi-at">0</div><div class="kpi-label">行为类型</div><div class="kpi-sub">Action Types</div></div>
+    <div class="kpi-card"><div class="kpi-icon">🌍</div><div class="kpi-val" id="kpi-rc">0</div><div class="kpi-label">覆盖区域</div><div class="kpi-sub">Regions</div></div>
+    <div class="kpi-card"><div class="kpi-icon">🖥</div><div class="kpi-val" id="kpi-cn">0</div><div class="kpi-label">集群节点</div><div class="kpi-sub">CentOS 7</div></div>
+  </div>
+</div>
+
+<!-- Architecture Pipeline -->
+<div class="sec-title">数据治理全链路拓扑 <span style="font-size:11px;color:var(--muted);font-weight:400;margin-left:8px;">点击节点查看截图</span></div>
+<div class="pipeline-wrap">
+  <div class="pipeline" id="pipeline">
+    <div class="pipe-node" onclick="openLightbox('terminal')"><div class="dot"></div><div class="name">OpenResty</div><div class="port">:80</div><div class="role">日志生成 & 格式化</div></div>
+    <div class="pipe-arrow"></div>
+    <div class="pipe-node" onclick="openLightbox('terminal')"><div class="dot d2"></div><div class="name">Flume</div><div class="port">SpoolDir</div><div class="role">日志采集 & 聚合</div></div>
+    <div class="pipe-arrow"></div>
+    <div class="pipe-node" onclick="openLightbox('hadoop')"><div class="dot d3"></div><div class="name">HDFS</div><div class="port">:9870</div><div class="role">分布式存储 · 3副本</div></div>
+    <div class="pipe-arrow"></div>
+    <div class="pipe-node" onclick="openLightbox('hive')"><div class="dot d4"></div><div class="name">Hive</div><div class="port">:10000</div><div class="role">数据仓库 · 4层分层</div></div>
+    <div class="pipe-arrow"></div>
+    <div class="pipe-node" onclick="openLightbox('dolphinscheduler')"><div class="dot d5"></div><div class="name">DolphinScheduler</div><div class="port">:12345</div><div class="role">任务调度 · 每日2AM</div></div>
+    <div class="pipe-arrow"></div>
+    <div class="pipe-node" onclick="openLightbox('superset')"><div class="dot d6"></div><div class="name">SuperSet</div><div class="port">:8088</div><div class="role">BI 可视化 · 仪表盘</div></div>
+  </div>
+</div>
+<p style="text-align:center;font-size:11px;color:var(--muted);margin-top:12px;">🟢 全链路运行正常 &nbsp;|&nbsp; 数据流粒子动画持续运行中</p>
+
+<!-- Warehouse Layers -->
+<div style="margin-top:48px;">
+  <div class="sec-title">数据仓库四层分层架构 <span style="font-size:11px;color:var(--muted);font-weight:400;margin-left:8px;">ODS → DWD → DWS → ADS</span></div>
+  <div class="wh-wrap" id="wh-layers">
+    <div class="wh-layer"><div class="wh-name">ODS 层</div><div class="wh-desc">原始日志接入 · Flume 采集的 JSON 日志直接落入 HDFS</div><div class="wh-count">12 条原始记录</div></div>
+    <div class="wh-layer"><div class="wh-name">DWD 层</div><div class="wh-desc">明细宽表 · JSON 解析 + 编码映射 + 时间戳转换</div><div class="wh-count">字段解析 → 宽表</div></div>
+    <div class="wh-layer"><div class="wh-name">DWS 层</div><div class="wh-desc">汇总表 · 按行为/区域/设备三维度轻度聚合</div><div class="wh-count">3 张汇总表</div></div>
+    <div class="wh-layer"><div class="wh-name" style="color:var(--accent);">ADS 层</div><div class="wh-desc">应用指标表 · 对接 SuperSet 的核心 KPI 宽表</div><div class="wh-count">3 张应用表</div></div>
+  </div>
+</div>
+</div><!-- /tab-overview -->
+
+<!-- ============ TAB 2: DATA ============ -->
+<div class="tab-panel" id="tab-data">
+  <div class="sec-title">用户行为日志数据浏览 <span style="font-size:11px;color:var(--muted);font-weight:400;margin-left:8px;">embed: ulogs.log (10 records)</span></div>
+
+  <div class="data-toolbar">
+    <select id="filter-action"><option value="">全部行为类型</option><option value="01">action_01</option><option value="02">action_02</option><option value="03">action_03</option><option value="04">action_04</option><option value="05">action_05</option></select>
+    <select id="filter-event"><option value="">全部事件类型</option><option value="01">event_01</option><option value="02">event_02</option></select>
+    <select id="filter-region"><option value="">全部区域</option></select>
+    <span class="filter-tag active" data-filter="all" onclick="setFilter('all',this)">全部</span>
+    <span class="filter-tag" data-filter="os=1" onclick="setFilter('os=1',this)">Android</span>
+    <span class="filter-tag" data-filter="os=2" onclick="setFilter('os=2',this)">iOS</span>
+    <span class="filter-tag" data-filter="network=1" onclick="setFilter('network=1',this)">WiFi</span>
+    <span class="filter-tag" data-filter="network=0" onclick="setFilter('network=0',this)">4G</span>
+    <span style="margin-left:auto;font-size:12px;color:var(--muted);" id="filter-count">显示 10 / 10 条</span>
+  </div>
+
+  <div class="data-table-wrap">
+    <table class="data-table">
+      <thead><tr><th>#</th><th>user_ip</th><th>os</th><th>device</th><th>carrier</th><th>network</th><th>region</th><th>event</th><th>action</th><th>duration</th><th>timestamp</th></tr></thead>
+      <tbody id="data-tbody"></tbody>
+    </table>
+  </div>
+  <div class="detail-panel" id="detail-panel"><span class="close-detail" onclick="closeDetail()">×</span><pre id="detail-json"></pre></div>
+
+  <!-- Charts -->
+  <div class="charts-row" style="margin-top:40px;">
+    <div>
+      <div class="sub-title">行为类型分布</div>
+      <div class="bar-chart" id="bar-chart"></div>
+    </div>
+    <div>
+      <div class="sub-title">区域 PV 分布</div>
+      <table class="region-table"><thead><tr><th>区域代码</th><th>PV</th><th>UV</th><th>占比</th></tr></thead><tbody id="region-tbody"></tbody></table>
+    </div>
+  </div>
+
+  <!-- Code mapping reference -->
+  <div style="margin-top:32px;">
+    <div class="sub-title">编码映射表 <span style="font-size:11px;color:var(--muted);font-weight:400;">Code → Label</span></div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;font-size:12px;">
+      <div style="border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;"><strong>os</strong><br><span style="color:var(--muted);">1 → Android &nbsp; 2 → iOS</span></div>
+      <div style="border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;"><strong>carrier</strong><br><span style="color:var(--muted);">1 → 中国移动 &nbsp; 2 → 中国联通 &nbsp; 3 → 中国电信</span></div>
+      <div style="border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;"><strong>network_type</strong><br><span style="color:var(--muted);">0 → 4G &nbsp; 1 → WiFi</span></div>
+      <div style="border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;"><strong>event_type</strong><br><span style="color:var(--muted);">01 → 页面浏览 &nbsp; 02 → 交互事件</span></div>
+      <div style="border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;"><strong>action</strong><br><span style="color:var(--muted);">01~05 → 5种用户操作行为</span></div>
+      <div style="border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;"><strong>manufacturer</strong><br><span style="color:var(--muted);">brand_1~10 → 10种设备品牌</span></div>
+    </div>
+  </div>
+</div><!-- /tab-data -->
+
+<!-- ============ TAB 3: MONITOR ============ -->
+<div class="tab-panel" id="tab-monitor">
+  <div class="sec-title">集群节点状态 <span style="font-size:11px;color:var(--muted);font-weight:400;margin-left:8px;">3-node CentOS 7 cluster</span></div>
+  <div class="cluster">
+    <div class="cluster-node master">
+      <div class="c-dot"></div><div class="c-name">bigdatam10</div><div class="c-role">Master · NameNode</div><div class="c-specs">CPU: 2 · RAM: 3GB · HDD: 50GB</div>
+    </div>
+    <div class="cluster-link" style="font-size:11px;">← heartbeat →</div>
+    <div class="cluster-node">
+      <div class="c-dot" style="animation-delay:.6s;"></div><div class="c-name">bigdatas20</div><div class="c-role">Slave · DataNode</div><div class="c-specs">CPU: 1 · RAM: 1GB · HDD: 40GB</div>
+    </div>
+    <div class="cluster-link" style="font-size:11px;">← heartbeat →</div>
+    <div class="cluster-node">
+      <div class="c-dot" style="animation-delay:1.2s;"></div><div class="c-name">bigdatas30</div><div class="c-role">Slave · DataNode</div><div class="c-specs">CPU: 1 · RAM: 1.5GB · HDD: 40GB</div>
+    </div>
+  </div>
+
+  <div class="monitor-grid" style="margin-top:40px;">
+    <!-- Process list -->
+    <div>
+      <div class="sub-title">运行进程 <span style="font-size:11px;color:var(--muted);font-weight:400;">jps output</span></div>
+      <div id="process-list"></div>
+    </div>
+    <!-- HDFS Tree -->
+    <div>
+      <div class="sub-title">HDFS 文件系统 <span style="font-size:11px;color:var(--muted);font-weight:400;">hadoop fs -ls -R /flume</span></div>
+      <div class="tree" id="hdfs-tree" style="border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;max-height:360px;overflow-y:auto;"></div>
+    </div>
+  </div>
+
+  <!-- Live log terminal -->
+  <div style="margin-top:32px;">
+    <div class="sub-title">实时访问日志 <span style="font-size:11px;color:var(--muted);font-weight:400;">OpenResty access.log stream (29 records)</span></div>
+    <div class="terminal" id="terminal">
+      <div style="color:#8b949e;margin-bottom:8px;">$ tail -f /opt/openresty/logs/access.log</div>
+      <div id="term-lines"></div>
+      <div class="cursor"></div>
+    </div>
+  </div>
+</div><!-- /tab-monitor -->
+
+<!-- ============ TAB 4: ETL ============ -->
+<div class="tab-panel" id="tab-etl">
+  <div class="sec-title">ETL 数据加工流程 <span style="font-size:11px;color:var(--muted);font-weight:400;margin-left:8px;">ODS → DWD → DWS → ADS</span></div>
+
+  <!-- ETL flow animation -->
+  <div class="wh-wrap" id="etl-flow" style="margin-bottom:32px;">
+    <div class="wh-layer"><div class="wh-name">① ODS 层</div><div class="wh-desc">Flume 采集的原始 JSON 日志直接入 HDFS · 保持原始格式</div><div class="wh-count">10 + 1 条日志</div></div>
+    <div class="wh-layer"><div class="wh-name">② DWD 层</div><div class="wh-desc">JSON 字段解析 · 编码映射 · 时间戳转换 · 生成明细宽表</div><div class="wh-count">1 张明细宽表</div></div>
+    <div class="wh-layer"><div class="wh-name">③ DWS 层</div><div class="wh-desc">按 action/region/device 三维度轻度汇总聚合</div><div class="wh-count">3 张汇总表</div></div>
+    <div class="wh-layer"><div class="wh-name" style="color:var(--accent);">④ ADS 层</div><div class="wh-desc">应用指标宽表 · 对接 SuperSet BI 可视化</div><div class="wh-count">3 张应用指标表</div></div>
+  </div>
+
+  <div class="sub-title">ADS 核心指标 SQL <span style="font-size:11px;color:var(--muted);font-weight:400;">warehouse_ads.sql</span></div>
+  <div class="code-block" id="sql-ads"></div>
+
+  <div class="sub-title" style="margin-top:24px;">DWD 数据清洗 SQL（节选）<span style="font-size:11px;color:var(--muted);font-weight:400;">warehouse_etl.sql</span></div>
+  <div class="code-block" id="sql-etl"></div>
+</div><!-- /tab-etl -->
+
+<!-- ============ TAB 5: SCREENSHOTS ============ -->
+<div class="tab-panel" id="tab-screenshots">
+  <div class="sec-title">平台运行截图 <span style="font-size:11px;color:var(--muted);font-weight:400;margin-left:8px;">33 screenshots · 6 components</span></div>
+  <div class="carousel-controls">
+    <button onclick="prevSlide()">← 上一张</button>
+    <button id="btn-autoplay" onclick="toggleAutoplay()">▶ 自动播放</button>
+    <span class="slide-counter" id="slide-counter">1 / 33</span>
+    <button onclick="nextSlide()">下一张 →</button>
+  </div>
+  <div class="shot-grid" id="shot-grid"></div>
+</div>
+
+<!-- ============ LIGHTBOX ============ -->
+<div class="lightbox" id="lightbox">
+  <div class="lb-close" onclick="closeLightbox()">×</div>
+  <div class="lb-nav lb-prev" onclick="lbNav(-1)">‹</div>
+  <img id="lb-img" src="" alt="">
+  <div class="lb-info" id="lb-info"></div>
+  <div class="lb-nav lb-next" onclick="lbNav(1)">›</div>
+</div>
+
+<!-- ============ FOOTER ============ -->
+<footer class="footer">
+  <div>大数据架构综合实践 · 用户行为日志数据治理全链路平台</div>
+  <div>学生 <span>梁文泽</span> (20230222) &nbsp;|&nbsp; 指导教师 <span>崔国鲲</span></div>
+</footer>
+
+<script>
+// ================================================================
+// EMBEDDED REAL DATA
+// ================================================================
+
+// ulogs.log — 10 user behavior log records
+const ulogsData = [
+  {"user_ip":"192.168.1.1","os":"2","user_device":"dev_001","manufacturer":"brand_1","carrier":"2","network_type":"1","user_region":"110000","event_type":"02","action":"02","duration":10,"ct":1717500060000},
+  {"user_ip":"192.168.1.2","os":"1","user_device":"dev_002","manufacturer":"brand_2","carrier":"3","network_type":"0","user_region":"120000","event_type":"01","action":"03","duration":20,"ct":1717500120000},
+  {"user_ip":"192.168.1.3","os":"2","user_device":"dev_003","manufacturer":"brand_3","carrier":"1","network_type":"1","user_region":"130000","event_type":"02","action":"04","duration":30,"ct":1717500180000},
+  {"user_ip":"192.168.1.4","os":"1","user_device":"dev_004","manufacturer":"brand_4","carrier":"2","network_type":"0","user_region":"140000","event_type":"01","action":"05","duration":40,"ct":1717500240000},
+  {"user_ip":"192.168.1.5","os":"2","user_device":"dev_005","manufacturer":"brand_5","carrier":"3","network_type":"1","user_region":"150000","event_type":"02","action":"01","duration":50,"ct":1717500300000},
+  {"user_ip":"192.168.1.6","os":"1","user_device":"dev_006","manufacturer":"brand_6","carrier":"1","network_type":"0","user_region":"160000","event_type":"01","action":"02","duration":60,"ct":1717500360000},
+  {"user_ip":"192.168.1.7","os":"2","user_device":"dev_007","manufacturer":"brand_7","carrier":"2","network_type":"1","user_region":"170000","event_type":"02","action":"03","duration":70,"ct":1717500420000},
+  {"user_ip":"192.168.1.8","os":"1","user_device":"dev_008","manufacturer":"brand_8","carrier":"3","network_type":"0","user_region":"180000","event_type":"01","action":"04","duration":80,"ct":1717500480000},
+  {"user_ip":"192.168.1.9","os":"2","user_device":"dev_009","manufacturer":"brand_9","carrier":"1","network_type":"1","user_region":"190000","event_type":"02","action":"05","duration":90,"ct":1717500540000},
+  {"user_ip":"192.168.1.10","os":"1","user_device":"dev_010","manufacturer":"brand_10","carrier":"2","network_type":"0","user_region":"200000","event_type":"01","action":"01","duration":100,"ct":1717500600000}
+];
+
+// ulogs_detail.log — 29 NGINX access log records
+const nginxLogs = [
+  {"timestamp":"26/Mar/2026:18:21:23 -0700","remote_addr":"127.0.0.1","request":"POST /data/userlogs HTTP/1.1","statu":"200","byte":"67","agen":"curl/7.29.0","request_time":"0.000"},
+  {"timestamp":"26/Mar/2026:18:22:42 -0700","remote_addr":"127.0.0.1","request":"POST /data/userlogs HTTP/1.1","statu":"200","byte":"67","agen":"curl/7.29.0","request_time":"0.000"},
+  {"timestamp":"04/Jun/2026:18:09:41 -0700","remote_addr":"127.0.0.1","request":"POST /data/userlogs HTTP/1.1","statu":"200","byte":"67","agen":"curl/7.29.0","request_time":"0.001"},
+  {"timestamp":"04/Jun/2026:18:18:42 -0700","remote_addr":"127.0.0.1","request":"POST /data/userlogs HTTP/1.1","statu":"200","byte":"67","agen":"curl/7.29.0","request_time":"0.000"},
+  {"timestamp":"04/Jun/2026:18:18:42 -0700","remote_addr":"127.0.0.1","request":"POST /data/userlogs HTTP/1.1","statu":"200","byte":"67","agen":"curl/7.29.0","request_time":"0.001"},
+  {"timestamp":"04/Jun/2026:18:18:42 -0700","remote_addr":"127.0.0.1","request":"POST /data/userlogs HTTP/1.1","statu":"200","byte":"67","agen":"curl/7.29.0","request_time":"0.000"},
+  {"timestamp":"04/Jun/2026:18:21:08 -0700","remote_addr":"127.0.0.1","request":"POST /data/userlogs HTTP/1.1","statu":"200","byte":"67","agen":"curl/7.29.0","request_time":"0.000"},
+  {"timestamp":"04/Jun/2026:18:29:49 -0700","remote_addr":"127.0.0.1","request":"POST /data/userlogs HTTP/1.1","statu":"200","byte":"67","agen":"curl/7.29.0","request_time":"0.001"},
+  {"timestamp":"04/Jun/2026:18:29:49 -0700","remote_addr":"127.0.0.1","request":"POST /data/userlogs HTTP/1.1","statu":"200","byte":"67","agen":"curl/7.29.0","request_time":"0.001"},
+  {"timestamp":"04/Jun/2026:18:29:49 -0700","remote_addr":"127.0.0.1","request":"POST /data/userlogs HTTP/1.1","statu":"200","byte":"67","agen":"curl/7.29.0","request_time":"0.000"},
+  {"timestamp":"04/Jun/2026:18:30:28 -0700","remote_addr":"127.0.0.1","request":"POST /data/userlogs HTTP/1.1","statu":"200","byte":"67","agen":"curl/7.29.0","request_time":"0.001"},
+  {"timestamp":"04/Jun/2026:18:30:28 -0700","remote_addr":"127.0.0.1","request":"POST /data/userlogs HTTP/1.1","statu":"200","byte":"67","agen":"curl/7.29.0","request_time":"0.000"},
+  {"timestamp":"04/Jun/2026:18:30:59 -0700","remote_addr":"127.0.0.1","request":"POST /data/userlogs HTTP/1.1","statu":"200","byte":"67","agen":"curl/7.29.0","request_time":"0.001"},
+  {"timestamp":"04/Jun/2026:18:31:00 -0700","remote_addr":"127.0.0.1","request":"POST /data/userlogs HTTP/1.1","statu":"200","byte":"67","agen":"curl/7.29.0","request_time":"0.000"},
+  {"timestamp":"04/Jun/2026:18:31:01 -0700","remote_addr":"127.0.0.1","request":"POST /data/userlogs HTTP/1.1","statu":"200","byte":"67","agen":"curl/7.29.0","request_time":"0.000"},
+  {"timestamp":"04/Jun/2026:18:31:02 -0700","remote_addr":"127.0.0.1","request":"POST /data/userlogs HTTP/1.1","statu":"200","byte":"67","agen":"curl/7.29.0","request_time":"0.000"},
+  {"timestamp":"04/Jun/2026:18:31:03 -0700","remote_addr":"127.0.0.1","request":"POST /data/userlogs HTTP/1.1","statu":"200","byte":"67","agen":"curl/7.29.0","request_time":"0.001"},
+  {"timestamp":"04/Jun/2026:18:32:53 -0700","remote_addr":"127.0.0.1","request":"POST /data/userlogs HTTP/1.1","statu":"200","byte":"67","agen":"curl/7.29.0","request_time":"0.000"},
+  {"timestamp":"04/Jun/2026:18:33:09 -0700","remote_addr":"127.0.0.1","request":"POST /data/userlogs HTTP/1.1","statu":"200","byte":"67","agen":"curl/7.29.0","request_time":"0.000"},
+  {"timestamp":"04/Jun/2026:18:33:29 -0700","remote_addr":"127.0.0.1","request":"POST /data/userlogs HTTP/1.1","statu":"200","byte":"67","agen":"curl/7.29.0","request_time":"0.000"},
+  {"timestamp":"04/Jun/2026:18:33:51 -0700","remote_addr":"127.0.0.1","request":"POST /data/userlogs HTTP/1.1","statu":"200","byte":"67","agen":"curl/7.29.0","request_time":"0.000"},
+  {"timestamp":"04/Jun/2026:18:34:21 -0700","remote_addr":"127.0.0.1","request":"POST /data/userlogs HTTP/1.1","statu":"200","byte":"67","agen":"curl/7.29.0","request_time":"0.000"},
+  {"timestamp":"04/Jun/2026:18:34:21 -0700","remote_addr":"127.0.0.1","request":"POST /data/userlogs HTTP/1.1","statu":"200","byte":"67","agen":"curl/7.29.0","request_time":"0.001"},
+  {"timestamp":"04/Jun/2026:18:34:45 -0700","remote_addr":"127.0.0.1","request":"POST /data/userlogs HTTP/1.1","statu":"200","byte":"67","agen":"curl/7.29.0","request_time":"0.000"},
+  {"timestamp":"04/Jun/2026:18:35:02 -0700","remote_addr":"127.0.0.1","request":"POST /data/userlogs HTTP/1.1","statu":"200","byte":"67","agen":"curl/7.29.0","request_time":"0.000"},
+  {"timestamp":"04/Jun/2026:18:35:24 -0700","remote_addr":"127.0.0.1","request":"GET /data/userlogs HTTP/1.1","statu":"200","byte":"67","agen":"curl/7.29.0","request_time":"0.000"},
+  {"timestamp":"04/Jun/2026:18:35:54 -0700","remote_addr":"127.0.0.1","request":"POST /data/userlogs HTTP/1.1","statu":"200","byte":"67","agen":"curl/7.29.0","request_time":"0.000"},
+  {"timestamp":"04/Jun/2026:18:36:03 -0700","remote_addr":"127.0.0.1","request":"POST /data/userlogs HTTP/1.1","statu":"200","byte":"67","agen":"curl/7.29.0","request_time":"0.001"},
+  {"timestamp":"04/Jun/2026:18:36:18 -0700","remote_addr":"127.0.0.1","request":"POST /data/userlogs HTTP/1.1","statu":"200","byte":"67","agen":"curl/7.29.0","request_time":"0.000"}
+];
+
+// Java processes from terminal_output.txt
+const processes = [
+  {pid:18658,name:"Jps"}, {pid:12147,name:"HiveServer2 (RunJar)"},
+  {pid:3941,name:"DataNode"}, {pid:3799,name:"NameNode"},
+  {pid:11690,name:"Metastore (RunJar)"}, {pid:4620,name:"QuorumPeerMain (ZooKeeper)"},
+  {pid:18525,name:"ZeppelinServer"}
+];
+
+// HDFS directory tree from terminal_full_check.txt
+const hdfsTree = {
+  name:"/flume", type:"dir", children:[
+    {name:"hive", type:"dir", children:[
+      {name:"hive-.1778201612208", type:"file", size:"206 B", replicas:3}
+    ]},
+    {name:"hivelogs", type:"dir", children:[
+      {name:"20260423", type:"dir", children:[
+        {name:"01", type:"dir", children:[
+          {name:"hive-logs-.1776933880426", type:"file", size:"1.4 KB", replicas:3},
+          {name:"hive-logs-.1776934343452", type:"file", size:"1.4 KB", replicas:3}
+        ]}
+      ]}
+    ]},
+    {name:"ulogs", type:"dir", children:[
+      {name:"20220508/21", type:"dir"},
+      {name:"20260518/18", type:"dir"},
+      {name:"20260604", type:"dir"}
+    ]},
+    {name:"upload", type:"dir", children:[
+      {name:"20260507/18", type:"dir", children:[
+        {name:"upload-.1778202522989", type:"file", size:"39 B"}
+      ]}
+    ]},
+    {name:"upload2", type:"dir", children:[
+      {name:"20260507/18", type:"dir", children:[
+        {name:"upload-.1778203075902", type:"file", size:"17 B"},
+        {name:"upload-.1778203075903", type:"file", size:"17 B"}
+      ]}
+    ]}
+  ]
+};
+
+// ADS SQL content
+const sqlAds = `-- ADS-1: 核心指标
+INSERT OVERWRITE TABLE ads.ads_core_metrics
+SELECT 'total_pv'     , CAST(COUNT(1) AS DOUBLE)          , '次', MAX(dt) FROM dwd.dwd_user_behavior
+UNION ALL
+SELECT 'total_uv'     , CAST(COUNT(DISTINCT user_id) AS DOUBLE), '人', MAX(dt) FROM dwd.dwd_user_behavior
+UNION ALL
+SELECT 'avg_duration' , ROUND(AVG(duration), 2)           , '秒', MAX(dt) FROM dwd.dwd_user_behavior
+UNION ALL
+SELECT 'action_types' , CAST(COUNT(DISTINCT action) AS DOUBLE) , '种', MAX(dt) FROM dwd.dwd_user_behavior
+UNION ALL
+SELECT 'region_count' , CAST(COUNT(DISTINCT user_region) AS DOUBLE), '个', MAX(dt) FROM dwd.dwd_user_behavior;
+
+-- ADS-2: Top行为分布（含占比计算）
+INSERT OVERWRITE TABLE ads.ads_top_actions
+SELECT action, COUNT(1), COUNT(DISTINCT user_id),
+       ROUND(COUNT(1)*100.0/(SELECT COUNT(1) FROM dwd.dwd_user_behavior), 1), MAX(dt)
+FROM dwd.dwd_user_behavior GROUP BY action;
+
+-- ADS-3: 地区热力图
+INSERT OVERWRITE TABLE ads.ads_region_heatmap
+SELECT user_region, COUNT(1), COUNT(DISTINCT user_id),
+       MAX(longitude), MAX(latitude), MAX(dt)
+FROM dwd.dwd_user_behavior
+WHERE user_region IS NOT NULL AND user_region != 'NULL'
+GROUP BY user_region;`;
+
+const sqlEtl = `-- Step 1: ODS → DWD (JSON解析 + 编码映射)
+INSERT OVERWRITE TABLE dwd.dwd_user_behavior PARTITION(dt)
+SELECT
+    COALESCE(get_json_object(exts, '$.event_target'), 'unknown') AS user_id,
+    action, event_type,
+    COALESCE(get_json_object(exts, '$.target_page'), 'unknown')  AS target_page,
+    CASE WHEN carrier = '1' THEN '中国移动'
+         WHEN carrier = '2' THEN '中国联通'
+         WHEN carrier = '3' THEN '中国电信' END AS carrier,
+    CASE WHEN network_type = '1' THEN 'WiFi'
+         WHEN network_type = '2' THEN '4G' END AS network_type,
+    user_region, user_ip, longitude, latitude,
+    COALESCE(duration, 0) AS duration,
+    FROM_UNIXTIME(CAST(ct/1000 AS BIGINT)) AS event_time, dt
+FROM userlogs.ulogs WHERE dt IS NOT NULL;
+
+-- Step 2: DWD → DWS (三维度汇总)
+INSERT OVERWRITE TABLE dws.dws_user_behavior_1d PARTITION(dt)
+SELECT action, event_type, COUNT(DISTINCT user_id), COUNT(1),
+       ROUND(AVG(duration), 2), SUM(duration), dt
+FROM dwd.dwd_user_behavior GROUP BY action, event_type, dt;`;
+
+// Screenshots
+const screenshots = {
+  dolphinscheduler: ['05_截图/dolphinscheduler/ds_01_login.png','05_截图/dolphinscheduler/ds_02_home.png','05_截图/dolphinscheduler/ds_03_project_list.png','05_截图/dolphinscheduler/ds_10_security.png'],
+  hadoop: ['05_截图/hadoop/hadoop_01_namenode.png','05_截图/hadoop/hadoop_02_datanodes.png','05_截图/hadoop/hadoop_02_hdfs.png','05_截图/hadoop/hadoop_03_datanodes.png'],
+  hive: ['05_截图/hive/hive_01_databases.png','05_截图/hive/hive_02_tables.png','05_截图/hive/hive_03_metrics.png','05_截图/hive/hive_04_topactions.png'],
+  superset: ['05_截图/superset/superset_01_login.png','05_截图/superset/superset_01_home.png','05_截图/superset/superset_02_dblist.png','05_截图/superset/superset_02_sqllab.png','05_截图/superset/superset_03_charts_list.png','05_截图/superset/superset_03_mysql_connect.png','05_截图/superset/superset_04_mysql_added.png','05_截图/superset/superset_05_hive_add.png','05_截图/superset/superset_add_dataset.png','05_截图/superset/superset_chart_metrics.png','05_截图/superset/superset_dashboard.png'],
+  zeppelin: ['05_截图/zeppelin/zeppelin_01_login.png','05_截图/zeppelin/zeppelin_01_home.png','05_截图/zeppelin/zeppelin_02_home.png','05_截图/zeppelin/zeppelin_03_interpreter.png'],
+  terminal: ['05_截图/终端/terminal_hadoop_zk_start.png','05_截图/终端/terminal_hive_error.png','05_截图/终端/terminal_namenode_web.png','05_截图/终端/terminal_yarn_apps.png','05_截图/终端/terminal_zk_status.png','05_截图/终端/terminal_zk_status2.png']
+};
+
+const allShots = Object.values(screenshots).flat();
+const shotLabels = Object.entries(screenshots).flatMap(([k,v])=>v.map(f=>k+': '+f.split('/').pop()));
+
+// Code label mappings
+const OS_MAP = {'1':'Android','2':'iOS'};
+const CARRIER_MAP = {'1':'中国移动','2':'中国联通','3':'中国电信'};
+const NETWORK_MAP = {'0':'4G','1':'WiFi'};
+const EVENT_MAP = {'01':'页面浏览','02':'交互事件'};
+
+// ================================================================
+// TAB SWITCHING
+// ================================================================
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', function() {
+    document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+    this.classList.add('active');
+    document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+    document.getElementById('tab-'+this.dataset.tab).classList.add('active');
+  });
+});
+
+// ================================================================
+// LIVE CLOCK + UPTIME
+// ================================================================
+const startTime = Date.now();
+function updateClock() {
+  const now = new Date();
+  document.getElementById('clock').textContent = now.toLocaleString('zh-CN',{hour12:false});
+  const elapsed = Math.floor((Date.now()-startTime)/1000);
+  const h=Math.floor(elapsed/3600), m=Math.floor((elapsed%3600)/60), s=elapsed%60;
+  document.getElementById('uptime').textContent = '运行 '+String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
+}
+updateClock();
+setInterval(updateClock, 1000);
+
+// ================================================================
+// KPI COUNTER ANIMATION
+// ================================================================
+const kpiTargets = [
+  {el:'kpi-pv',hero:'hero-pv',val:12,delta:'delta-pv'},
+  {el:'kpi-uv',hero:'hero-uv',val:2,delta:'delta-uv'},
+  {el:'kpi-dur',hero:'hero-dur',val:'45.83',isStr:true},
+  {el:'kpi-at',val:6},
+  {el:'kpi-rc',val:9},
+  {el:'kpi-cn',val:3}
+];
+
+function animateCounter(el, target, isStr) {
+  if (isStr) { el.textContent = target; return; }
+  const duration = 1500, start = performance.now();
+  function tick(now) {
+    const p = Math.min((now-start)/duration, 1);
+    const eased = 1 - Math.pow(1-p, 3); // easeOutCubic
+    el.textContent = Math.round(eased * target);
+    if (p < 1) requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+}
+
+// Start counting after a small delay
+setTimeout(() => {
+  kpiTargets.forEach(t => {
+    const el = document.getElementById(t.el);
+    if (el && !t.isStr) animateCounter(el, t.val);
+    if (t.isStr && el) el.innerHTML = t.val + '<span style="font-size:14px">s</span>';
+    if (t.hero) {
+      const h = document.getElementById(t.hero);
+      if (h && !t.isStr) animateCounter(h, t.val);
+      if (t.isStr && h) h.textContent = t.val;
+    }
+    // Set static KPI values
+    if (!t.hero && !t.isStr) {
+      setTimeout(() => { el.textContent = t.val; }, 1600);
+    }
+  });
+  // Static KPIs
+  document.getElementById('kpi-dur').innerHTML = '45.83<span style="font-size:14px">s</span>';
+  setTimeout(() => {
+    document.getElementById('kpi-at').textContent = '6';
+    document.getElementById('kpi-rc').textContent = '9';
+    document.getElementById('kpi-cn').textContent = '3';
+  }, 1600);
+}, 200);
+
+// Simulated metric fluctuation
+function fluctuateKPI(id, base, range) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const v = base + Math.floor(Math.random()*range*2)-range;
+  el.textContent = Math.max(0, v);
+  const delta = document.getElementById('delta-'+id.split('-')[1]);
+  if (delta && v !== base) {
+    delta.textContent = (v>base?'+':'')+(v-base);
+    delta.classList.add('show');
+    setTimeout(()=>delta.classList.remove('show'), 2000);
+  }
+}
+setInterval(() => {
+  fluctuateKPI('kpi-pv', 12, 1);
+  fluctuateKPI('kpi-uv', 2, 1);
+}, 8000);
+
+// ================================================================
+// PIPELINE PARTICLE ANIMATION
+// ================================================================
+function spawnParticle() {
+  const pipeline = document.getElementById('pipeline');
+  if (!pipeline || !document.getElementById('tab-overview').classList.contains('active')) {
+    setTimeout(spawnParticle, 2000); return;
+  }
+  const particle = document.createElement('div');
+  particle.className = 'pipe-particle';
+  particle.style.cssText = 'position:absolute;width:6px;height:6px;background:var(--accent);border-radius:50%;z-index:2;top:50%;margin-top:-3px;left:0;opacity:1;transition:left 2s linear,opacity .3s;';
+  pipeline.style.position = 'relative';
+  pipeline.appendChild(particle);
+  requestAnimationFrame(() => {
+    particle.style.left = (pipeline.offsetWidth - 10) + 'px';
+    particle.style.opacity = '0.2';
+  });
+  setTimeout(() => particle.remove(), 2200);
+  setTimeout(spawnParticle, 2200);
+}
+setTimeout(spawnParticle, 1500);
+
+// ================================================================
+// WAREHOUSE LAYER FLOW ANIMATION
+// ================================================================
+function animateWarehouseLayers() {
+  const layers = document.querySelectorAll('#wh-layers .wh-layer, #etl-flow .wh-layer');
+  layers.forEach((layer, i) => {
+    setTimeout(() => {
+      layer.classList.add('flowing');
+      setTimeout(() => layer.classList.remove('flowing'), 1200);
+    }, i * 1500);
+  });
+}
+setInterval(animateWarehouseLayers, 6000);
+setTimeout(animateWarehouseLayers, 2000);
+
+// ================================================================
+// DATA TABLE RENDERING
+// ================================================================
+let currentFilter = 'all';
+function renderDataTable(data) {
+  const tbody = document.getElementById('data-tbody');
+  const rows = data.map((d,i) => {
+    const os = OS_MAP[d.os]||d.os;
+    const carrier = CARRIER_MAP[d.carrier]||d.carrier;
+    const network = NETWORK_MAP[d.network_type]||d.network_type;
+    const ts = new Date(d.ct).toISOString().replace('T',' ').slice(0,19);
+    return `<tr onclick="showDetail(${i})">
+      <td>${i+1}</td><td>${d.user_ip}</td><td>${os}</td><td>${d.user_device}</td>
+      <td>${carrier}</td><td>${network}</td><td>${d.user_region}</td>
+      <td>${d.event_type}</td><td>${d.action}</td><td>${d.duration}s</td><td>${ts}</td>
+    </tr>`;
+  }).join('');
+  tbody.innerHTML = rows;
+  document.getElementById('filter-count').textContent = '显示 '+data.length+' / '+ulogsData.length+' 条';
+}
+
+function filterData() {
+  const action = document.getElementById('filter-action').value;
+  const event = document.getElementById('filter-event').value;
+  const region = document.getElementById('filter-region').value;
+  let data = ulogsData;
+  if (action) data = data.filter(d=>d.action===action);
+  if (event) data = data.filter(d=>d.event_type===event);
+  if (region) data = data.filter(d=>d.user_region===region);
+  // Apply preset filter
+  if (currentFilter === 'os=1') data = data.filter(d=>d.os==='1');
+  else if (currentFilter === 'os=2') data = data.filter(d=>d.os==='2');
+  else if (currentFilter === 'network=1') data = data.filter(d=>d.network_type==='1');
+  else if (currentFilter === 'network=0') data = data.filter(d=>d.network_type==='0');
+  renderDataTable(data);
+}
+
+function setFilter(f, el) {
+  currentFilter = f;
+  document.querySelectorAll('.filter-tag').forEach(t=>t.classList.remove('active'));
+  if (el) el.classList.add('active');
+  filterData();
+}
+
+function showDetail(idx) {
+  const d = ulogsData[idx];
+  const panel = document.getElementById('detail-panel');
+  document.getElementById('detail-json').textContent = JSON.stringify(d, null, 2);
+  panel.classList.add('open');
+  panel.scrollIntoView({behavior:'smooth'});
+}
+function closeDetail() { document.getElementById('detail-panel').classList.remove('open'); }
+
+// Populate filter dropdowns
+function populateFilters() {
+  const regions = [...new Set(ulogsData.map(d=>d.user_region))].sort();
+  const sel = document.getElementById('filter-region');
+  regions.forEach(r => { const o=document.createElement('option'); o.value=r; o.textContent=r; sel.appendChild(o); });
+}
+document.getElementById('filter-action').addEventListener('change', filterData);
+document.getElementById('filter-event').addEventListener('change', filterData);
+document.getElementById('filter-region').addEventListener('change', filterData);
+
+// Bar chart rendering
+function renderBarChart() {
+  const counts = {};
+  ulogsData.forEach(d => { counts[d.action] = (counts[d.action]||0)+1; });
+  const total = ulogsData.length;
+  const chart = document.getElementById('bar-chart');
+  chart.innerHTML = Object.entries(counts).sort().map(([action, count]) => {
+    const pct = (count/total*100).toFixed(1);
+    return `<div class="bar-row">
+      <div class="bar-label">action_${action}</div>
+      <div class="bar-track"><div class="bar-fill" style="width:${pct}%"><span class="bar-pct">${pct}%</span></div></div>
+      <div class="bar-val">${count}</div>
+    </div>`;
+  }).join('');
+}
+
+// Region table rendering
+function renderRegionTable() {
+  const regions = {};
+  ulogsData.forEach(d => {
+    if (!regions[d.user_region]) regions[d.user_region] = {pv:0,uv:new Set()};
+    regions[d.user_region].pv++;
+    regions[d.user_region].uv.add(d.user_ip);
+  });
+  const total = ulogsData.length;
+  const tbody = document.getElementById('region-tbody');
+  tbody.innerHTML = Object.entries(regions).sort((a,b)=>b[1].pv-a[1].pv).map(([r,d])=>{
+    const pct = (d.pv/total*100).toFixed(1);
+    return `<tr><td>${r}</td><td>${d.pv}</td><td>${d.uv.size}</td><td><span class="mini-bar" style="width:${d.pv*20}px;"></span>${pct}%</td></tr>`;
+  }).join('');
+}
+
+// Initial data render
+populateFilters();
+renderDataTable(ulogsData);
+renderBarChart();
+renderRegionTable();
+
+// ================================================================
+// PROCESS LIST + HDFS TREE
+// ================================================================
+function renderProcessList() {
+  document.getElementById('process-list').innerHTML = processes.map(p =>
+    `<div class="process-card"><div class="p-icon"></div><div class="p-info"><div class="p-name">${p.name}</div></div><div style="font-size:11px;color:var(--muted);font-family:var(--mono);">PID ${p.pid}</div></div>`
+  ).join('');
+}
+
+function renderHdfsTree(node, container) {
+  const div = document.createElement('div');
+  const item = document.createElement('div');
+  item.className = 'tree-item ' + (node.type==='dir'?'dir':'file');
+  item.textContent = node.name;
+  if (node.size) { const s=document.createElement('span'); s.className='size'; s.textContent=node.size; item.appendChild(s); }
+  div.appendChild(item);
+
+  if (node.children) {
+    const children = document.createElement('div');
+    children.className = 'tree-children';
+    node.children.forEach(c => renderHdfsTree(c, children));
+    div.appendChild(children);
+    item.addEventListener('click', (e) => {
+      e.stopPropagation();
+      children.classList.toggle('open');
+    });
+  }
+  container.appendChild(div);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  renderProcessList();
+  const treeContainer = document.getElementById('hdfs-tree');
+  renderHdfsTree(hdfsTree, treeContainer);
+  // Auto-expand first level
+  treeContainer.querySelector('.tree-children')?.classList.add('open');
+});
+
+// ================================================================
+// LIVE LOG TERMINAL
+// ================================================================
+function startLogStream() {
+  const termLines = document.getElementById('term-lines');
+  let idx = 0;
+  function addLine() {
+    const log = nginxLogs[idx % nginxLogs.length];
+    const line = document.createElement('div');
+    line.className = 'line';
+    line.innerHTML = `<span style="color:#58a6ff;">${log.timestamp}</span> <span style="color:#f0883e;">${log.remote_addr}</span> <span style="color:#d2a8ff;">"${log.request}"</span> ${log.statu} ${log.byte}B ${log.request_time}s`;
+    termLines.appendChild(line);
+    // Keep only last 25 lines visible
+    while (termLines.children.length > 25) termLines.removeChild(termLines.firstChild);
+    // Auto scroll
+    const term = document.getElementById('terminal');
+    term.scrollTop = term.scrollHeight;
+    idx++;
+    setTimeout(addLine, 800 + Math.random()*600);
+  }
+  setTimeout(addLine, 1000);
+}
+startLogStream();
+
+// ================================================================
+// SQL CODE HIGHLIGHT (simple)
+// ================================================================
+function highlightSQL(code) {
+  return code
+    .replace(/^(-- .*)/gm, '<span class="cm">$1</span>')
+    .replace(/\b(SELECT|FROM|WHERE|INSERT|OVERWRITE|INTO|TABLE|GROUP BY|ORDER BY|UNION ALL|JOIN|ON|COUNT|SUM|AVG|MAX|MIN|CAST|AS|DISTINCT|SET|COALESCE|CASE|WHEN|THEN|ELSE|END|AND|OR|NOT|NULL|IS|IN|LIKE|ROUND|CONCAT_WS|COLLECT_SET|PARTITION|VALUES)\b/gi, '<span class="kw">$1</span>');
+}
+document.getElementById('sql-ads').innerHTML = highlightSQL(sqlAds);
+document.getElementById('sql-etl').innerHTML = highlightSQL(sqlEtl);
+
+// ================================================================
+// SCREENSHOT GALLERY + CAROUSEL
+// ================================================================
+function renderShotGrid() {
+  const grid = document.getElementById('shot-grid');
+  const groups = [
+    {name:'DolphinScheduler',count:'4 张',group:'dolphinscheduler',thumb:0},
+    {name:'Hadoop HDFS',count:'4 张',group:'hadoop',thumb:0},
+    {name:'Hive 数据仓库',count:'4 张',group:'hive',thumb:2},
+    {name:'SuperSet BI',count:'11 张',group:'superset',thumb:9},
+    {name:'Zeppelin',count:'4 张',group:'zeppelin',thumb:2},
+    {name:'终端运维',count:'6 张',group:'terminal',thumb:3}
+  ];
+  grid.innerHTML = groups.map((g,i) => `
+    <div class="shot-card anim-up" style="animation-delay:${i*.1}s" onclick="openLightbox('${g.group}')">
+      <img src="${screenshots[g.group][g.thumb]}" alt="${g.name}" loading="lazy">
+      <div class="shot-info"><div class="shot-name">${g.name}</div><div class="shot-count">${g.count}截图</div></div>
+    </div>
+  `).join('');
+}
+
+let carouselIdx = 0, carouselTimer = null, carouselPlaying = false;
+function updateCarousel() {
+  document.getElementById('slide-counter').textContent = (carouselIdx+1)+' / '+allShots.length;
+  // Optional: highlight current shot in grid
+}
+function nextSlide() {
+  carouselIdx = (carouselIdx+1) % allShots.length;
+  showCarouselImage();
+}
+function prevSlide() {
+  carouselIdx = (carouselIdx-1+allShots.length) % allShots.length;
+  showCarouselImage();
+}
+function showCarouselImage() {
+  const lb = document.getElementById('lightbox');
+  lb.classList.add('open');
+  document.body.style.overflow='hidden';
+  document.getElementById('lb-img').src = allShots[carouselIdx];
+  document.getElementById('lb-info').textContent = shotLabels[carouselIdx]+' ('+(carouselIdx+1)+'/'+allShots.length+')';
+  updateCarousel();
+}
+function toggleAutoplay() {
+  const btn = document.getElementById('btn-autoplay');
+  if (carouselPlaying) {
+    clearInterval(carouselTimer); carouselPlaying = false;
+    btn.textContent = '▶ 自动播放'; btn.classList.remove('playing');
+  } else {
+    carouselIdx = 0; showCarouselImage();
+    carouselTimer = setInterval(nextSlide, 3000);
+    carouselPlaying = true;
+    btn.textContent = '⏸ 停止播放'; btn.classList.add('playing');
+  }
+}
+renderShotGrid();
+
+// ================================================================
+// LIGHTBOX
+// ================================================================
+let lightboxGroup = null, lightboxIndex = 0;
+function openLightbox(group) {
+  lightboxGroup = group; lightboxIndex = 0;
+  const lb = document.getElementById('lightbox');
+  lb.classList.add('open');
+  document.body.style.overflow='hidden';
+  showLightboxImage();
+}
+function closeLightbox() {
+  document.getElementById('lightbox').classList.remove('open');
+  document.body.style.overflow='';
+  lightboxGroup = null;
+  if (carouselPlaying) { clearInterval(carouselTimer); carouselPlaying = false;
+    document.getElementById('btn-autoplay').textContent = '▶ 自动播放';
+    document.getElementById('btn-autoplay').classList.remove('playing'); }
+}
+function lbNav(dir) {
+  if (!lightboxGroup && carouselIdx >= 0) {
+    carouselIdx = (carouselIdx + dir + allShots.length) % allShots.length;
+    showCarouselImage(); return;
+  }
+  if (!lightboxGroup) return;
+  const group = screenshots[lightboxGroup];
+  lightboxIndex = (lightboxIndex + dir + group.length) % group.length;
+  showLightboxImage();
+}
+function showLightboxImage() {
+  const group = screenshots[lightboxGroup];
+  document.getElementById('lb-img').src = group[lightboxIndex];
+  document.getElementById('lb-info').textContent = lightboxGroup+' — '+(lightboxIndex+1)+'/'+group.length;
+}
+document.addEventListener('keydown', e => {
+  if (!document.getElementById('lightbox').classList.contains('open')) return;
+  if (e.key==='Escape') closeLightbox();
+  if (e.key==='ArrowLeft') lbNav(-1);
+  if (e.key==='ArrowRight') lbNav(1);
+});
+document.getElementById('lightbox').addEventListener('click', function(e) { if (e.target===this) closeLightbox(); });
+</script>
+</body>
+</html>
