@@ -1,0 +1,17 @@
+# 数据导出与日志（产物，不入库）
+04_数据集/
+*.log
+terminal_*.txt
+ulogs*.log
+
+# 临时文件
+*.tmp
+*.bak
+
+# IDE / OS
+.vscode/
+.idea/
+*.swp
+.ipynb_checkpoints/
+.DS_Store
+Thumbs.db
